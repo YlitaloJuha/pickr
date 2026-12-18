@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <b>The fastest way to clear out bursts and repeat shots from your photo library.</b><br>
-  Pickr. finds photos taken seconds apart, like a burst or a few tries at the same shot, and puts each set together as a moment. Tap the ones you want to keep, and the rest go to Recently Deleted in one go, where you can get them back for 30 days. Everything happens on your device: no accounts, no cloud, no AI.
+  <b>A free photo cleaner for iPhone and iPad.</b><br>
+  Pickr. puts photos taken seconds apart side by side so you can spot near-duplicates. Tap the shots you want to keep, see how much storage you can free up and confirm before the rest go to Recently Deleted. Everything happens on your device, with no ads, account or subscription.
 </p>
 
 <p align="center">
@@ -16,12 +16,12 @@
   <img alt="100% on-device" src="https://img.shields.io/badge/privacy-100%25%20on--device-0088ff?style=flat-square">
   <img alt="No tracking or analytics" src="https://img.shields.io/badge/tracking%20%26%20analytics-none-0088ff?style=flat-square">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-zero-0088ff?style=flat-square">
-  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-0088ff?style=flat-square"></a>
+  <a href="https://github.com/YlitaloJuha/pickr/blob/main/LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-0088ff?style=flat-square"></a>
   <img alt="Free, no ads, no in-app purchases" src="https://img.shields.io/badge/price-free-0088ff?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/us/app/pickr/id6762475298"><b>Get Pickr. on the App Store</b></a> · iPhone with iOS 27 or later · <a href="privacy.md">Privacy policy</a> · <a href="#support">Support</a>
+  <a href="https://apps.apple.com/us/app/pickr/id6762475298"><b>Get Pickr. on the App Store</b></a> · iOS 27 or iPadOS 27 and later · <a href="https://ylitalojuha.github.io/pickr/privacy">Privacy policy</a> · <a href="#support">Support</a>
 </p>
 
 ---
@@ -34,16 +34,16 @@ One sunset, eleven shots. The kids jumping off the dock, a burst of thirty. Your
 - **Choosing is slow.** Picking the bad ones one at a time is the opposite of how you think: you know which one you *want*.
 - **Deleting feels risky.** One wrong tap and a photo you cared about is gone.
 
-Pickr. turns that around. It puts every burst in its own moment, you tap the keepers, and the rest go to Recently Deleted, so nothing is lost for 30 days.
+Pickr. puts each set of shots together in a moment. You choose the keepers, and you can recover deleted photos for 30 days in Recently Deleted.
 
-## How it works
+## How to clean up near-duplicate photos
 
 1. Pickr. looks at when each photo was taken.
 2. Photos taken within a short time of each other (1 minute unless you change it) become one **moment**.
 3. You tap the photos you want to keep. Everything you didn't tap will be deleted.
 4. You tap **Delete**, iOS asks once more, and the rest go to **Recently Deleted**, where you can get them back for 30 days. Pickr. then shows you the next moment.
 
-Pickr. never looks at what's *in* your photos. No face recognition, no machine learning, no AI: just the time each photo was taken.
+Pickr. uses the time each photo was taken. You decide which shots look alike. For a burst saved as a single stack in Apple Photos, Pickr. shows only the representative photo. Open the burst in Photos to compare individual frames.
 
 ## Features
 
@@ -143,15 +143,15 @@ open Pickr.xcodeproj
 - **Test photos:** `test-photos/` holds 40 synthetic photos. Load them into a simulator with `xcrun simctl addmedia booted test-photos/*.jpg`.
 - `Pickr.xcodeproj` is generated: change `project.yml` instead.
 
-How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The stored data that upgrades depend on: [docs/PERSISTENCE.md](docs/PERSISTENCE.md).
+Read about [how Pickr. works](https://github.com/YlitaloJuha/pickr/blob/main/docs/ARCHITECTURE.md) and [the data it keeps between upgrades](https://github.com/YlitaloJuha/pickr/blob/main/docs/PERSISTENCE.md).
 
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/YlitaloJuha/pickr/issues). How to build, test and send a change, and the rules that keep Pickr. private: [CONTRIBUTING.md](docs/CONTRIBUTING.md). Found a security problem? Please report it privately, as [SECURITY.md](docs/SECURITY.md) explains.
+Bug reports and ideas are welcome as [issues](https://github.com/YlitaloJuha/pickr/issues). The [contributing guide](https://github.com/YlitaloJuha/pickr/blob/main/docs/CONTRIBUTING.md) covers building, testing and keeping Pickr. private. Please [report security problems privately](https://github.com/YlitaloJuha/pickr/blob/main/docs/SECURITY.md).
 
 ## No warranty
 
-Pickr. is free software, provided **as is**, without any warranty, and you use it at your own risk. The author isn't liable for anything that happens because you used it, including photos you chose to delete. The [MIT licence](LICENSE) says this in legal terms, and it is what applies.
+Pickr. is free software, provided **as is**, without any warranty, and you use it at your own risk. The author isn't liable for anything that happens because you used it, including photos you chose to delete. The [MIT licence](https://github.com/YlitaloJuha/pickr/blob/main/LICENSE) says this in legal terms, and it is what applies.
 
 Pickr. deletes only the photos you confirm, and iOS keeps them in Recently Deleted for 30 days. After that, or if you empty Recently Deleted, they're gone. Keep a backup of photos that matter.
 
@@ -161,6 +161,6 @@ Pickr. is an independent project and is not affiliated with or endorsed by Apple
 
 ## Licence
 
-The source code is [MIT](LICENSE) © 2026 Juha Ylitalo.
+The source code is [MIT](https://github.com/YlitaloJuha/pickr/blob/main/LICENSE) © 2026 Juha Ylitalo.
 
 **Name and artwork.** The Pickr. name, app icon, screenshots and the artwork in `images/` aren't covered by the MIT licence. Forks that ship to the App Store must use their own name, icon and bundle ID. See [NOTICE](NOTICE).
