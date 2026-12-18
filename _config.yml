@@ -1,6 +1,19 @@
 # GitHub Pages (legacy build from main, /). Only README.md (the App Store Support
 # page), privacy.md (the App Store Privacy Policy page) and images/ are published.
 # Do not add .nojekyll: README.md must keep rendering as the site index.
+title: Pickr.
+tagline: Free photo cleaner for iPhone and iPad
+description: Compare similar photos side by side, keep your best shots and free up storage on your iPhone or iPad. Pickr. is free, with no ads or subscriptions.
+defaults:
+  - scope:
+      path: ""
+    values:
+      image: /images/brand/social-preview.png
+  - scope:
+      path: privacy.md
+    values:
+      description: Learn which photo details Pickr. reads, what it keeps on your device and what happens when you delete a photo.
+
 exclude:
   - Pickr
   - PickrKit
