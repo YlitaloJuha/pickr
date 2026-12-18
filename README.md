@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>A free photo cleaner for iPhone and iPad.</b><br>
-  Pickr. puts photos taken seconds apart side by side so you can spot near-duplicates. Tap the shots you want to keep, see how much storage you can free up and confirm before the rest go to Recently Deleted. Everything happens on your device, with no ads, account or subscription.
+  Pickr. groups shots taken seconds apart so you can compare similar photos side by side. Tap the ones you want to keep and see how much space you could free up before you delete anything. No ads, subscriptions or in-app purchases.
 </p>
 
 <p align="center">
@@ -26,53 +26,42 @@
 
 ---
 
-## Why Pickr.
-
-One sunset, eleven shots. The kids jumping off the dock, a burst of thirty. Your camera roll fills up with photos that look almost the same, and clearing them out in Photos means opening each one, comparing, picking and deleting, over and over.
-
-- **The repeats are scattered.** They sit between everything else you took that day, so you never see them side by side.
-- **Choosing is slow.** Picking the bad ones one at a time is the opposite of how you think: you know which one you *want*.
-- **Deleting feels risky.** One wrong tap and a photo you cared about is gone.
-
-Pickr. puts each set of shots together in a moment. You choose the keepers, and you can recover deleted photos for 30 days in Recently Deleted.
-
 ## How to clean up near-duplicate photos
 
-1. Pickr. looks at when each photo was taken.
-2. Photos taken within a short time of each other (1 minute unless you change it) become one **moment**.
-3. You tap the photos you want to keep. Everything you didn't tap will be deleted.
-4. You tap **Delete**, iOS asks once more, and the rest go to **Recently Deleted**, where you can get them back for 30 days. Pickr. then shows you the next moment.
+The example below shows ten photos of a spaniel taken in 36 seconds. Here's how to keep your two favorites and clear the other eight.
 
-Pickr. uses the time each photo was taken. You decide which shots look alike. For a burst saved as a single stack in Apple Photos, Pickr. shows only the representative photo. Open the burst in Photos to compare individual frames.
-
-## Features
-
-### Your camera roll, in moments
-
-Moments are listed by day, newest first, or with the biggest ones at the top. Each card shows when the photos were taken, how many there are and how much space you could free up. Swipe a moment left to **Delete All**, or right to **Keep All** so it never comes back. **Clean Up 7 Moments** at the bottom takes you through them one after another.
+1. Open the group in **Moments**. Pickr. puts shots taken close together in one moment, using the capture time of each photo.
+2. Compare the photos in the grid or switch to **One by One** for a closer look. Tap the two you want. Blue checks mark the keepers and red trash badges mark the rest.
+3. Check the count and estimated savings. Here, **Delete 8 Photos** shows 28.1 MB. Tap it and confirm in iOS to move those eight to **Recently Deleted**, or tap **Skip** to decide later.
 
 <p align="center">
   <picture>
-    <img alt="The Moments list: dog photos grouped by day, each card with its time, photo count, space to free up and thumbnails, with Clean Up 4 Moments above the tabs" src="images/screens/framed/moments.png" width="200">
-  </picture>
-</p>
-
-### Tap the keepers
-
-See the whole moment at once and tap the photos you want: a blue check marks each keeper, and a trash badge marks the ones that will go. Or look at them **One by One**, with a strip of thumbnails and a big **Keep** button. The red button always says how many photos you're deleting and how much space that frees up. **Skip** leaves a moment for later, and after each one Pickr. goes straight to the next.
-
-<p align="center">
-  <picture>
-    <img alt="A moment of ten dog photos in the All grid: two have blue checks, eight have trash badges, and the button reads Delete 8 Photos, Frees up 26.1 MB" src="images/screens/framed/review-grid.png" width="200">
+    <img alt="Ten photos of a spaniel in 36 seconds. Two are checked. The Delete 8 Photos button shows 28.1 MB to free up." src="images/screens/framed/review-grid.png" width="200">
   </picture>
   <picture>
     <img alt="The same moment One by One: a spaniel on a hilltop shown large, a strip of thumbnails and a Keep button" src="images/screens/framed/review-single.png" width="200">
   </picture>
 </p>
 
+## How to free up space on your iPhone or iPad
+
+In **Moments**, tap **Sort** (the up and down arrows) and choose **Biggest First** to start with the groups that could free up the most storage.
+
+**Why does the estimate change?** The first card below shows 30.3 MB if you keep only the largest photo. When you keep the two shots shown above, the delete button updates to 28.1 MB for the other eight.
+
+Swipe right on a moment to **Keep All** or left for **Delete All**. To review several groups in a row, tap **Clean Up** at the bottom of the list.
+
+<p align="center">
+  <picture>
+    <img alt="The Moments list shows a photo count and estimated savings for each group, with Clean Up 4 Moments below." src="images/screens/framed/moments.png" width="200">
+  </picture>
+</p>
+
 ### Adjust what counts as a moment
 
-Tap **Adjust** to choose how close together photos need to be: **Photos taken within** 10 sec, 30 sec, 1 min, 3 min, or any time up to 2 hours. **Look back** a week, 2 weeks, a month, through everything, or pick the dates yourself. The list updates behind the sheet as you change it, with a live count of moments, photos and space to free up.
+By default, each shot joins the previous one if they're at most a minute apart. Three shots taken 45 seconds apart stay together even though the first and last are 90 seconds apart.
+
+For tighter groups, tap **Adjust → Photos taken within → 10 sec**. You can go up to 2 hours. **Look back** starts at 30 days. Choose a week, two weeks, everything or your own dates. The counts and estimated savings update as you go.
 
 <p align="center">
   <picture>
@@ -94,37 +83,48 @@ Moments you keep go to the **Kept** tab and won't come back for cleanup. The pho
 
 Behind the list, each moment's photo sits softly blurred behind its card and scrolls with it, blending into the next, and the Liquid Glass controls above pick up its colours. Inside a moment, the photo you're looking at fills the background. It's a blurred tiny copy made on your device, not AI, and it switches off when Reduce Transparency or Increase Contrast is on.
 
-### Safe by design
+## What happens when you delete photos?
 
-- **Favorites are never deleted.** Photos you marked as favorites or rated start as kept, and Delete All skips them. You can turn off **Never delete favorites** in Settings.
-- **iOS asks before every delete,** and deleted photos stay in Recently Deleted for 30 days. Deleting 20 photos or more at once asks one more time.
-- **Undo** for everything that doesn't delete: Keep All and Show Again.
+- **Favorites and rated photos** start checked when **Never delete favorites** is on, as it is by default. **Delete All** skips them. If you uncheck one during review, it can be deleted when you confirm. Check the red trash badges first.
+- **iOS asks before you delete.** If you use iCloud Photos, [deletions sync across your devices](https://support.apple.com/en-us/104967). **Delete All** asks for an extra confirmation when it would delete 20 photos or more.
+- **Undo** works for **Keep All** and **Show Again**. To [recover deleted photos](#how-do-i-get-a-deleted-photo-back), use the Photos app.
 - **Hidden photos are never touched,** and Pickr. checks each photo again right before it's deleted.
 - **Your progress:** Settings counts the photos you've deleted, the space you've freed up and the moments you've done.
 
-### New in 2.0
+## New in 2.0
 
-Pickr. 2.0 is rebuilt from the ground up for iOS 27 and Liquid Glass. Kept has its own tab, Pickr. moves on to the next moment by itself, changes in Adjust show up instantly, favorites are never deleted, your photos fill the background, softly blurred, and you can undo anything that isn't a delete. Your settings, your progress and the photos you kept carry over from 1.0.
+Pickr. 2.0 brings Liquid Glass to iOS 27, a **Kept** tab and automatic advance to the next moment. Your settings, progress and keepers carry over from 1.0.
 
 ## Privacy
 
-Pickr. is built so that your photos never leave your device.
+**Can I clean up photos offline?** Yes, for photos already on your device. Pickr. makes no network requests and uploads nothing. If an original is stored in iCloud Photos, iOS may need a connection to download it for display.
 
-- **No servers.** Pickr. itself never connects to the internet. If you use iCloud Photos, iOS may download a photo from iCloud when Pickr. shows it.
 - **No analytics, tracking, ads or third-party code,** and no account or sign-in. The App Store label is "Data Not Collected".
 - **No AI.** No face recognition, machine learning or image analysis. Pickr. reads when each photo was taken and last edited, whether it's a favorite or rated, its file size and its ID, and opens images only to show them to you.
 - **Deleting always goes through iOS,** which asks you first and puts the photos in Recently Deleted.
 - **What's stored stays on your device:** your settings, your progress, the list of photos you kept, and a cache that helps Pickr. open quickly. Deleting the app removes it all.
 
-Read the full policy: [privacy.md](privacy.md). Pickr. is open source, so you can check every line of it.
+Read the [Pickr. privacy policy](https://ylitalojuha.github.io/pickr/privacy). Pickr. is open source, so you can check every line of it.
 
 ## Support
 
 Found a bug, or have an idea? Email **54-onrush-clones@icloud.com**, or [open an issue](https://github.com/YlitaloJuha/pickr/issues) (please don't attach your own photos).
 
-**Changed your mind about a photo?** Open Photos → Albums → **Recently Deleted** and choose the photos you want back. iOS keeps them for 30 days.
+### Does Pickr. find duplicate photos?
 
-**A photo isn't in any moment?** A moment needs at least two photos taken close together. In **Adjust**, choose a longer time under **Photos taken within**, or look back further. Photos you kept, hidden photos and the extra shots inside a burst (Pickr. uses the one Photos shows) aren't included.
+Pickr. groups shots by capture time. You decide which look alike and which to keep. It doesn't compare image content to find identical copies across your library. Apple Photos has a separate tool for [merging duplicates](https://support.apple.com/guide/iphone/merge-duplicate-photos-and-videos-iph1978d9c23/ios).
+
+### Can I compare individual frames in a burst?
+
+Open the burst in Apple Photos to review its frames. Pickr. sees only the representative photo of a burst stored as a single stack.
+
+### How do I get a deleted photo back?
+
+Open **Recently Deleted** in Photos, choose the photos you want back and tap **Recover**. You have 30 days unless you remove them from Recently Deleted sooner.
+
+### Why is a photo missing from Moments?
+
+A moment needs at least two photos taken close together. In **Adjust**, choose a longer time under **Photos taken within**, or look back further. Hidden photos and shots already in **Kept** are left out.
 
 **Pickr. can see only some of your photos?** Tap **Choose Photos** at the top of the Moments list, or change it in Settings → Apps → Pickr. → Photos.
 

@@ -3,7 +3,7 @@
 # Do not add .nojekyll: README.md must keep rendering as the site index.
 title: Pickr.
 tagline: Free photo cleaner for iPhone and iPad
-description: Compare near-duplicate photos taken seconds apart, keep your favorites and free up storage. Pickr. works on your device with no ads or subscription.
+description: Compare similar photos side by side, keep your best shots and free up storage on your iPhone or iPad. Pickr. is free, with no ads or subscriptions.
 defaults:
   - scope:
       path: ""
