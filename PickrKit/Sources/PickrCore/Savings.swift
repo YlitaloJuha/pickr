@@ -15,8 +15,8 @@ public enum Savings {
         var total: Int64 = 0
         var largest: Int64 = 0
         var hasUnknown = false
-        for id in m.photoIDs {
-            guard let size = sizes[id] else {
+        for photo in m.photos {
+            guard let size = sizes[photo.id] else {
                 hasUnknown = true
                 continue
             }

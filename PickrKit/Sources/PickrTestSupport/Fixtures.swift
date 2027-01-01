@@ -22,7 +22,7 @@ public nonisolated enum Fixtures {
     }
 
     /// The ten groups in capture order. The real gaps are 93/123/48/183/23/153/38/203/63 s
-    /// (`CLAUDE.md` in v1 listed them 3 s short).
+    /// (the v1 notes listed them 3 s short).
     public static let testPhotoGroups: [PhotoGroup] = [
         PhotoGroup(name: "beach", count: 3, gapBefore: 0),
         PhotoGroup(name: "sunset", count: 5, gapBefore: 93),

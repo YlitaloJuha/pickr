@@ -265,6 +265,43 @@ struct ReviewSessionFlowTests {
 
 @Suite("ReviewSession: revalidation")
 struct ReviewSessionRevalidationTests {
+    @Test func oneByOneKeepsTheSamePhotoWhenAnEarlierPhotoDisappears() async throws {
+        let h = Harness()
+        await h.launch()
+        h.router.startReview(at: try h.requireMoment("b1").id)
+        let session = try #require(h.router.review)
+        session.showSingle(id("b3"))
+        h.fake.remove(ids("b2"))
+        h.fake.emitSnapshot()
+        await h.settle()
+
+        #expect(session.currentPhoto?.id == id("b3"))
+        #expect(session.singleIndex == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aNewFavoriteIsKeptEvenAfterLeavingReview(reopen: Bool) async throws {
+        let h = Harness()
+        await h.launch()
+        let moment = try h.requireMoment("b1")
+        h.router.startReview(at: moment.id)
+        let original = try #require(h.router.review)
+        original.toggle(id("b1"))
+        if reopen { h.router.momentsPath = [] }
+        h.fake.setFavorite(id("b2"), true)
+        h.fake.emitSnapshot()
+        await h.settle()
+        if reopen { h.router.startReview(at: moment.id) }
+        let session = try #require(h.router.review)
+        #expect(session.selection.kept == Set(ids("b1", "b2")))
+
+        session.toggle(id("b2"))
+        h.fake.setFavorite(id("b3"), true)
+        h.fake.emitSnapshot()
+        await h.settle()
+        #expect(session.selection.kept == Set(ids("b1", "b3")))
+    }
+
     @Test func aLibraryChangeRestrictsTheSelection() async throws {
         let h = Harness()
         await h.launch()

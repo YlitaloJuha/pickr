@@ -33,14 +33,13 @@ public enum MomentPipeline {
         case .newest:
             moments = newestFirst
         case .mostSpace:
-            moments = zip(newestFirst, estimates).enumerated()
-                .sorted { lhs, rhs in
-                    let (left, right) = (lhs.element.1, rhs.element.1)
-                    if isUnknown(left) != isUnknown(right) { return isUnknown(right) }
-                    if left.bytes != right.bytes { return left.bytes > right.bytes }
-                    return lhs.offset < rhs.offset
-                }
-                .map(\.element.0)
+            // Sort lightweight indices. Stable sorting preserves newest-first ties.
+            let order = estimates.indices.sorted { a, b in
+                let left = estimates[a], right = estimates[b]
+                if left.bytes != right.bytes { return left.bytes > right.bytes }
+                return !isUnknown(left) && isUnknown(right)
+            }
+            moments = order.map { newestFirst[$0] }
         }
         return MomentList(moments: moments, savings: Savings.sum(estimates))
     }

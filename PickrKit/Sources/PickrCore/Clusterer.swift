@@ -36,11 +36,14 @@ public enum Clusterer {
 
     private static func appendRun(_ run: ArraySlice<AssetRecord>, minimum: Int, to moments: inout [Moment]) {
         guard run.count >= minimum else { return }
-        moments.append(Moment(photos: Array(run)))
+        moments.append(Moment(inCaptureOrder: Array(run)))
     }
 
     /// Whether `records` is ascending by `(created, id)`. Equal neighbours count as ordered.
     static func isInCaptureOrder(_ records: [AssetRecord]) -> Bool {
-        zip(records, records.dropFirst()).allSatisfy { !AssetRecord.inCaptureOrder($1, $0) }
+        for i in records.indices.dropFirst() where AssetRecord.inCaptureOrder(records[i], records[i - 1]) {
+            return false
+        }
+        return true
     }
 }

@@ -25,7 +25,7 @@ exclude:
   - docs
   - images/icon-source
   - images/appstore
-  - CLAUDE.md
+  - AGENTS.md
   - project.yml
   - LICENSE
   - .github
