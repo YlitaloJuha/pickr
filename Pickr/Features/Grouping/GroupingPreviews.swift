@@ -69,7 +69,7 @@ nonisolated final class AdjustPreviewLibrary: PhotoLibraryClient {
         Set(ids).intersection(records.map(\.id))
     }
 
-    func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt {
+    func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt {
         throw .cancelled
     }
 

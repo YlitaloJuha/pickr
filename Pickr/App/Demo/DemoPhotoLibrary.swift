@@ -86,17 +86,19 @@ nonisolated final class DemoPhotoLibrary: PhotoLibraryClient {
         state.withLock { state in Set(ids.filter { state.records[$0] != nil }) }
     }
 
-    func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt {
-        let receipt: DeletionReceipt? = state.withLock { state in
+    func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt {
+        let result: Result<DeletionReceipt, LibraryError> = state.withLock { state in
             var seen = Set<PhotoID>()
             let requested = ids.filter { seen.insert($0).inserted }
-            let found = requested.filter { state.records[$0] != nil }
-            guard !found.isEmpty else { return nil }
+            let records = requested.compactMap { state.records[$0] }
+            guard !records.isEmpty else { return .failure(.nothingToDelete) }
+            guard records.allSatisfy(protection.allows) else { return .failure(.selectionChanged) }
+            let found = records.map(\.id)
             for id in found { state.records[id] = nil }
             let foundSet = Set(found)
-            return DeletionReceipt(deleted: found, missing: requested.filter { !foundSet.contains($0) })
+            return .success(DeletionReceipt(deleted: found, missing: requested.filter { !foundSet.contains($0) }))
         }
-        guard let receipt else { throw .nothingToDelete }
+        let receipt = try result.get()
         emitSnapshot()
         return receipt
     }

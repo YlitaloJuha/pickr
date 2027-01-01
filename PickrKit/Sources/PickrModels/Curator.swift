@@ -27,8 +27,7 @@ public struct WholeDeleteRequest: Hashable, Sendable {
 ///   favorites" is on; they survive as `reviewed` Kept items. A photo that became a
 ///   favorite since indexing is caught by re-reading the records just before the delete.
 /// - One PhotoKit request per commit. A cancel is silent and changes nothing.
-/// - A real failure shows an error toast with Try Again, on every path, and leaves stats
-///   and Kept untouched.
+/// - Failures leave stats and Kept untouched. Only a verified selection can be retried.
 /// - Stats count only what PhotoKit confirmed (`DeletionReceipt.deleted`).
 /// - After a delete the keepers go to Kept as `reviewed`, so they never come back as
 ///   leftovers, and the moment leaves the list at once.
@@ -159,25 +158,43 @@ public final class Curator {
         }
         var targets = previous.map { proposed.filter($0.contains) } ?? proposed
         guard !targets.isEmpty else { return .cancelled }
+        var missing = Set<PhotoID>()
+        let protection: DeletionProtection = protect
+            ? .protect(except: m.protectedIDs.intersection(targets))
+            : .off
         if protect {
-            // Delete All already excludes indexed favorites. Only a partial delete may
-            // include one the user explicitly unchecked. Spare all new favorites.
-            let current = await client.currentRecords(targets)
+            // Recheck even the photos spared on earlier attempts so a missing photo
+            // never becomes a keeper. Only the last attempted IDs can still be deleted.
+            let current = await client.currentRecords(proposed)
+            let access = current.isEmpty ? await client.access() : nil
             guard settings.protectFavorites == protect, library.moment(m.id) == m else {
                 toasts.show(ToastMessages.momentChanged)
                 return .cancelled
             }
-            let spared = Set(current.lazy.filter(\.isProtected).map(\.id)).subtracting(m.protectedIDs)
-            targets.removeAll { spared.contains($0) }
-            guard !targets.isEmpty else {
-                toasts.show(ToastMessages.momentChanged)
+            if access == .denied || access == .notDetermined {
+                // No target was verified. Restoring access requires a fresh review.
+                toasts.show(ToastMessages.deleteFailed(.notAuthorized))
                 await library.refresh()
-                return .cancelled
+                return .failed(.notAuthorized)
+            }
+            missing = Set(proposed).subtracting(current.map(\.id))
+            let verified = Set(current.filter(protection.allows).map(\.id))
+            targets.removeAll { !verified.contains($0) }
+            if targets.isEmpty, !current.isEmpty {
+                return await selectionChanged()
             }
         }
         let attempted = Set(targets)
-        let survivors = m.photoIDs.filter { !attempted.contains($0) }
-        return await performDelete(targets, survivors: survivors, of: m) { await retry(attempted) }
+        let survivors = m.photoIDs.filter { !attempted.contains($0) && !missing.contains($0) }
+        return await performDelete(targets, protection: protection, missing: missing, survivors: survivors, of: m) {
+            await retry(attempted)
+        }
+    }
+
+    private func selectionChanged() async -> CommitResult {
+        toasts.show(ToastMessages.momentChanged)
+        await library.refresh()
+        return .cancelled
     }
 
     /// Sends the whole moment to Kept. Undo brings it back.
@@ -214,21 +231,23 @@ public final class Curator {
 
     private func performDelete(
         _ targets: [PhotoID],
+        protection: DeletionProtection,
+        missing: Set<PhotoID>,
         survivors: [PhotoID],
         of m: Moment,
         retry: @escaping ToastCenter.Action
     ) async -> CommitResult {
         let receipt: DeletionReceipt
         do {
-            receipt = try await client.delete(targets)
+            receipt = targets.isEmpty
+                ? DeletionReceipt(deleted: [], missing: [])
+                : try await client.delete(targets, protection: protection)
+        } catch .selectionChanged {
+            return await selectionChanged()
         } catch .cancelled {
             return .cancelled
         } catch .nothingToDelete {
-            // Everything was already deleted or hidden elsewhere: the photos are gone, so
-            // finish the moment without counting anything.
-            settleMoment(m, survivors: survivors, gone: targets)
-            toasts.show(ToastMessages.nothingToDelete)
-            return .failed(.nothingToDelete)
+            receipt = DeletionReceipt(deleted: [], missing: targets)
         } catch {
             Self.log.error("Delete failed: \(String(describing: error), privacy: .public)")
             toasts.showError(ToastMessages.deleteFailed(error), retry: retry)
@@ -239,13 +258,13 @@ public final class Curator {
         }
 
         guard !receipt.deleted.isEmpty else {
-            settleMoment(m, survivors: survivors, gone: receipt.missing)
+            settleMoment(m, survivors: survivors, gone: receipt.missing + missing)
             toasts.show(ToastMessages.nothingToDelete)
             return .failed(.nothingToDelete)
         }
         let freed = Savings.total(of: receipt.deleted, sizes: library.sizes)
         settings.recordDeletion(deleted: receipt.deleted.count, bytes: freed.bytes, momentCleared: true)
-        settleMoment(m, survivors: survivors, gone: receipt.deleted + receipt.missing)
+        settleMoment(m, survivors: survivors, gone: receipt.deleted + receipt.missing + missing)
         toasts.show(ToastMessages.deleted(count: receipt.deleted.count, freed: freed))
         return .committed(deleted: receipt.deleted.count, freed: freed)
     }

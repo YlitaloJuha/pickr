@@ -135,6 +135,8 @@ nonisolated enum ToastMessages {
                 bundle: .main,
                 comment: "Error toast when Photos refused a delete request as too large. Shown with a Try Again button."
             )
+        case .selectionChanged:
+            momentChanged
         case .cancelled, .nothingToDelete, .failed:
             String(
                 localized: "Couldn't delete the photos.",
