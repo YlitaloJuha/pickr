@@ -1,5 +1,5 @@
-// swift-tools-version: 6.4
-// Tools version 6.4 is required for `.iOS(.v27)`.
+// swift-tools-version: 6.3
+// Use the explicit iOS version so CodeQL can build the package with Swift 6.3.
 import PackageDescription
 
 /// Every target uses the same `async` semantics as the app target, which builds with
@@ -16,7 +16,7 @@ let modelSettings: [SwiftSetting] = [.defaultIsolation(MainActor.self)] + concur
 let package = Package(
     name: "PickrKit",
     // macOS is listed only so that `swift test` runs on a Mac.
-    platforms: [.iOS(.v27), .macOS(.v26)],
+    platforms: [.iOS("27.0"), .macOS(.v26)],
     products: [
         .library(name: "PickrCore", targets: ["PickrCore"]),
         .library(name: "PickrPersistence", targets: ["PickrPersistence"]),
