@@ -21,8 +21,12 @@ public struct Moment: Identifiable, Hashable, Sendable {
     /// Creates a moment from at least one photo. The photos are put in capture order
     /// (`AssetRecord.inCaptureOrder`) and the earliest one becomes the anchor.
     public init(photos: [AssetRecord]) {
-        precondition(!photos.isEmpty, "A moment needs at least one photo")
-        let ordered = photos.sorted(by: AssetRecord.inCaptureOrder)
+        self.init(inCaptureOrder: photos.sorted(by: AssetRecord.inCaptureOrder))
+    }
+
+    /// Clusterer already ordered the whole library before splitting it into runs.
+    init(inCaptureOrder ordered: [AssetRecord]) {
+        precondition(!ordered.isEmpty, "A moment needs at least one photo")
         self.photos = ordered
         self.id = MomentID(anchor: ordered[0].id)
     }
