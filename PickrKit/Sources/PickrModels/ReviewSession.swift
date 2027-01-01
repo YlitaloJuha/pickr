@@ -2,6 +2,14 @@ import Foundation
 import Observation
 import PickrCore
 
+/// Snapshot taken synchronously when the user presses the review action.
+public struct ReviewCommitRequest: Equatable, Sendable {
+    fileprivate let sessionID: UUID
+    fileprivate let moment: Moment
+    fileprivate let selection: Selection
+    fileprivate let protectFavorites: Bool
+}
+
 /// One pass through the review queue, moment by moment (§3.3 S4).
 ///
 /// - The queue is the Moments list as it was when the review started, from the chosen
@@ -195,13 +203,27 @@ import PickrCore
         advance()
     }
 
-    /// Commits the selection: deletes the unkept photos, or keeps the moment aside when all
-    /// are kept. Moves on unless the user cancelled or it failed (then an error toast offers
-    /// Try Again).
+    public var commitRequest: ReviewCommitRequest? {
+        guard canCommit, let current else { return nil }
+        return ReviewCommitRequest(
+            sessionID: id, moment: current, selection: selection, protectFavorites: settings.protectFavorites
+        )
+    }
+
+    @discardableResult
+    public func commit(confirming request: ReviewCommitRequest) async -> CommitResult {
+        guard canMoveOn else { return .cancelled }
+        guard request == commitRequest else {
+            toasts.show(ToastMessages.momentChanged)
+            return .cancelled
+        }
+        return await perform(request.moment, whole: nil)
+    }
+
     @discardableResult
     public func commit() async -> CommitResult {
-        guard canMoveOn, let moment = current else { return .cancelled }
-        return await perform(moment, whole: nil)
+        guard let request = commitRequest else { return .cancelled }
+        return await commit(confirming: request)
     }
 
     public var wholeDeleteRequest: WholeDeleteRequest? {
@@ -289,23 +311,23 @@ import PickrCore
     // MARK: - Private
 
     /// Never replay an old delete after the person changed their selection or left the moment.
-    private func perform(_ moment: Moment, whole: WholeDeleteRequest?) async -> CommitResult {
+    private func perform(_ moment: Moment, whole: WholeDeleteRequest?, previous: Set<PhotoID>? = nil) async -> CommitResult {
         let selected = selection
         let protect = settings.protectFavorites
-        let retry: ToastCenter.Action = { [weak self] in
+        let retry: Curator.Retry = { [weak self] attempted in
             guard let self, self.canMoveOn else { return }
             guard self.current == moment, self.selection == selected, self.settings.protectFavorites == protect else {
                 self.toasts.show(ToastMessages.momentChanged)
                 return
             }
-            _ = await self.perform(moment, whole: whole)
+            _ = await self.perform(moment, whole: whole, previous: attempted)
         }
         commitsInFlight += 1
         let result: CommitResult
         if let whole {
-            result = await curator.deleteWhole(confirming: whole, retry: retry)
+            result = await curator.deleteWhole(confirming: whole, previous: previous, retry: retry)
         } else {
-            result = await curator.commit(moment, selection: selected, retry: retry)
+            result = await curator.commit(moment, selection: selected, previous: previous, retry: retry)
         }
         commitsInFlight -= 1
         handle(result, for: moment)

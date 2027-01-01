@@ -296,11 +296,11 @@ struct ReviewScreen: View {
     /// Delete 4 Photos, or Keep All & Next. Started in a `Task`, never in `.task`, so a
     /// container swap while the system dialog is up can't cancel it.
     private func commit() {
-        guard session.canCommit else { return }
+        guard let request = session.commitRequest else { return }
         let session = session
         let haptics = appHaptics
         Task {
-            haptics?.play(for: await session.commit())
+            haptics?.play(for: await session.commit(confirming: request))
         }
     }
 

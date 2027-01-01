@@ -227,9 +227,10 @@ private struct CleanUpMenu: View {
     private func commit() {
         guard let review, review.state.canMoveOn, review.state.deleteCount > 0 else { return }
         let session = review.session
+        guard let request = session.commitRequest else { return }
         let haptics = review.haptics
         Task {
-            haptics.play(for: await session.commit())
+            haptics.play(for: await session.commit(confirming: request))
         }
     }
 }
