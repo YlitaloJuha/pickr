@@ -54,11 +54,12 @@ struct CuratorDeletionTests {
         let h = sizedHarness()
         await h.launch()
         let b = try h.requireMoment("b1")
-        h.fake.hide(ids("b4")) // hidden since indexing: the Deleter drops it
+        h.fake.hide(ids("b4")) // hidden since indexing: preflight cannot verify it
 
         let result = await h.curator.commit(b, selection: Selection(kept: [id("b1")]))
 
         #expect(result == .committed(deleted: 2, freed: ByteEstimate(bytes: 2_000_000, isApproximate: false)))
+        #expect(h.fake.calls.delete == [ids("b2", "b3")])
         #expect(h.settings.stats.photosDeleted == 2)
         #expect(h.settings.stats.bytesFreed == 2_000_000)
         #expect(!h.library.index.contains { $0.id == id("b4") }, "a missing photo leaves the index too")
@@ -144,6 +145,7 @@ struct CuratorDeletionTests {
         let result = await h.curator.commit(a, selection: Selection(kept: [id("a1")]))
 
         #expect(result == .failed(.nothingToDelete))
+        #expect(h.fake.calls.delete.isEmpty)
         #expect(h.settings.stats.photosDeleted == 0)
         #expect(h.settings.stats.momentsCleared == 0)
         #expect(h.moment("a1") == nil)
@@ -233,6 +235,88 @@ struct CuratorProtectionTests {
         #expect(h.fake.calls.currentRecords == [ids("b1", "b2", "b3", "b4")])
         #expect(h.fake.calls.delete == [ids("b1", "b3", "b4")])
         #expect(h.kept.items[id("b2")]?.kind == .reviewed)
+    }
+
+    @Test(arguments: [false, true])
+    func finalFetchCancelsIfAStarOrRatingArrivesAfterPreflight(rated: Bool) async throws {
+        let h = Harness()
+        await h.launch()
+        let b = try h.requireMoment("b1")
+        let refreshes = h.fake.calls.refresh
+        h.fake.holdDeletes()
+        let commit = Task {
+            if rated { return await h.curator.deleteWhole(b) }
+            return await h.curator.commit(b, selection: Selection(kept: [id("b1")]))
+        }
+        #expect(await eventually { h.fake.heldDeleteCount == 1 })
+        var changed = b.photos[1]
+        if rated { changed.rating = 3 } else { changed.isFavorite = true }
+        h.fake.upsert([changed])
+        h.fake.releaseDeletes()
+
+        #expect(await commit.value == .cancelled)
+        #expect(Set(b.photoIDs).isSubset(of: Set(h.fake.records.map(\.id))))
+        #expect(h.settings.stats.photosDeleted == 0)
+        #expect(h.settings.stats.momentsCleared == 0)
+        #expect(h.kept.ids.isEmpty)
+        #expect(h.fake.calls.refresh > refreshes)
+        await h.toasts.performRetry()
+        #expect(h.fake.calls.delete.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aPhotoMissingOnlyAtTheFinalFetchCannotReturnOnRetry(failure: Bool) async throws {
+        let h = sizedHarness()
+        await h.launch()
+        let b = try h.requireMoment("b1")
+        if failure { h.fake.enqueueDeleteOutcomes(.fail(.unavailable)) }
+        h.fake.holdDeletes()
+        let commit = Task { await h.curator.commit(b, selection: Selection(kept: [id("b1")])) }
+        #expect(await eventually { h.fake.heldDeleteCount == 1 })
+        h.fake.hide(ids("b2"))
+        h.fake.releaseDeletes()
+        let result = await commit.value
+        if failure {
+            #expect(result == .cancelled)
+            #expect(h.kept.ids.isEmpty)
+            #expect(h.settings.stats.photosDeleted == 0)
+            h.fake.upsert([b.photos[1]])
+            await h.toasts.performRetry()
+            #expect(h.fake.calls.delete.count == 1)
+        } else {
+            #expect(result == .committed(deleted: 2, freed: ByteEstimate(bytes: 2_000_000, isApproximate: false)))
+            #expect(h.kept.ids == Set(ids("b1")))
+            #expect(!h.library.index.contains { $0.id == id("b2") })
+        }
+    }
+
+    @Test func retryCannotIncludeAnUnverifiedPhotoThatReturned() async throws {
+        let h = Harness()
+        await h.launch()
+        let b = try h.requireMoment("b1")
+        h.fake.hide(ids("b2"))
+        h.fake.enqueueDeleteOutcomes(.fail(.unavailable))
+        let result = await h.curator.commit(b, selection: Selection(kept: [id("b1")]))
+        #expect(result == .failed(.unavailable))
+        h.fake.upsert([b.photos[1]])
+        await h.toasts.performRetry()
+
+        #expect(h.fake.calls.delete == [ids("b3", "b4"), ids("b3", "b4")])
+        #expect(h.settings.stats.photosDeleted == 2)
+        #expect(h.kept.ids == Set(ids("b1", "b2")))
+    }
+
+    @Test func lostAccessDuringPreflightDoesNotCompleteTheMoment() async throws {
+        let h = Harness()
+        await h.launch()
+        let b = try h.requireMoment("b1")
+        h.fake.hide(ids("b2", "b3", "b4"))
+        h.fake.setAccess(.denied)
+        let result = await h.curator.commit(b, selection: Selection(kept: [id("b1")]))
+        #expect(result == .failed(.notAuthorized))
+        #expect(h.fake.calls.delete.isEmpty)
+        #expect(h.kept.ids.isEmpty)
+        #expect(h.settings.stats.momentsCleared == 0)
     }
 
     @Test func aPartialCommitHonoursAnExplicitUnkeep() async throws {

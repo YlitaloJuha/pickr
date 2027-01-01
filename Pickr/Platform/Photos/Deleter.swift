@@ -11,7 +11,8 @@ nonisolated enum Deleter {
     /// Deletes the photos that still exist and are visible.
     ///
     /// 1. Re-fetches `ids` with hidden photos excluded (§2.5 rail 2): photos deleted
-    ///    elsewhere, hidden since indexing or no longer images are not deleted.
+    ///    elsewhere, hidden, undated or no longer images are not deleted.
+    ///    A new favorite or rating invalidates the batch before the system dialog.
     /// 2. Throws `.nothingToDelete` when none is left.
     /// 3. Deletes the rest in one `performChanges` request.
     /// 4. Reports what was deleted and what was missing.
@@ -20,6 +21,7 @@ nonisolated enum Deleter {
     /// callers keep silent; every other failure is mapped by `PhotoErrorMapping`.
     @concurrent static func delete(
         _ ids: [PhotoID],
+        protection: DeletionProtection = .protect(except: []),
         in library: PHPhotoLibrary = .shared()
     ) async throws(LibraryError) -> DeletionReceipt {
         #if DEBUG
@@ -29,9 +31,13 @@ nonisolated enum Deleter {
         let requested = ids.filter { seen.insert($0).inserted }
         guard !requested.isEmpty else { throw .nothingToDelete }
 
-        let assets = AssetQueries.assets(withIDs: requested, options: AssetQueries.visibleOptions())
-            .filter { $0.mediaType == .image && !$0.isHidden }
-        let found = Set(assets.map { PhotoID($0.localIdentifier) })
+        // Validate the same PHAsset instances we pass to Photos. A change after
+        // preflight must not turn a previously safe request into a protected delete.
+        let eligible = AssetQueries.assets(withIDs: requested, options: AssetQueries.visibleOptions())
+            .compactMap { asset in AssetQueries.record(for: asset).map { (asset: asset, record: $0) } }
+        guard eligible.allSatisfy({ protection.allows($0.record) }) else { throw .selectionChanged }
+        let assets = eligible.map(\.asset)
+        let found = Set(eligible.map { $0.record.id })
         guard !found.isEmpty else { throw .nothingToDelete }
 
         do {
@@ -46,6 +52,8 @@ nonisolated enum Deleter {
                     "Deleting \(assets.count, privacy: .public) photos failed: \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)"
                 )
             }
+            // A retry of the original request could include a photo omitted here.
+            if mapped != .cancelled, found.count != requested.count { throw .selectionChanged }
             throw mapped
         }
 

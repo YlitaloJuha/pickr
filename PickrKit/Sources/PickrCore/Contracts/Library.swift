@@ -16,7 +16,9 @@ public enum LibraryError: Error, Hashable, Sendable {
     case network
     /// Too many items in one request.
     case limitExceeded
-    /// None of the requested photos exist any more.
+    /// The final fetch invalidated the selection. Refresh instead of offering a retry.
+    case selectionChanged
+    /// None of the requested photos are eligible any more.
     case nothingToDelete
     case failed(domain: String, code: Int)
 }
@@ -43,11 +45,25 @@ public enum IndexEvent: Sendable {
     case failed(LibraryError)
 }
 
+/// The protection choice captured when the user requested deletion.
+public enum DeletionProtection: Hashable, Sendable {
+    case off
+    /// Only protected photos the user explicitly unchecked may be deleted.
+    case protect(except: Set<PhotoID>)
+
+    public func allows(_ record: AssetRecord) -> Bool {
+        switch self {
+        case .off: true
+        case let .protect(exceptions): !record.isProtected || exceptions.contains(record.id)
+        }
+    }
+}
+
 /// What one delete request actually did.
 public struct DeletionReceipt: Hashable, Sendable {
     /// Moved to Recently Deleted.
     public let deleted: [PhotoID]
-    /// Requested but already gone or hidden, so not deleted.
+    /// Requested but no longer indexable (gone, hidden, undated or not an image).
     public let missing: [PhotoID]
 
     public init(deleted: [PhotoID], missing: [PhotoID]) {
@@ -74,5 +90,13 @@ public protocol PhotoLibraryClient: Sendable {
     func existingIDs(among ids: [PhotoID]) async -> Set<PhotoID>
     /// Deletes through PhotoKit, which shows the system confirmation. Deleted photos go to
     /// Recently Deleted. Throws `.cancelled` when the user cancels.
-    func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt
+    /// Check protection on the exact records used for the final request. A newly
+    /// protected record aborts the batch with `.selectionChanged` before any changes.
+    func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt
+}
+
+extension PhotoLibraryClient {
+    public func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt {
+        try await delete(ids, protection: .protect(except: []))
+    }
 }

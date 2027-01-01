@@ -20,6 +20,8 @@ import PickrPersistence
     @ObservationIgnored var onChange: (() -> Void)?
 
     @ObservationIgnored private let store: KeptStore
+    @ObservationIgnored private let toasts: ToastCenter
+    @ObservationIgnored private var writeWarning: UUID?
     @ObservationIgnored private var orphans: [KeptItem] = []
     /// `false` when kept.json exists but couldn't be read in a way that makes overwriting it
     /// unsafe (a newer format, or a read before the first unlock). Changes then stay in memory.
@@ -29,7 +31,8 @@ import PickrPersistence
 
     private static let log = Logger(subsystem: "com.juha.Culler", category: "Kept")
 
-    init(store: KeptStore) {
+    init(store: KeptStore, toasts: ToastCenter) {
+        self.toasts = toasts
         self.store = store
     }
 
@@ -82,6 +85,7 @@ import PickrPersistence
             // A newer format, or a read before the first unlock: never overwrite that file.
             Self.log.error("Couldn't load kept.json: \(String(describing: error), privacy: .public)")
             canSave = false
+            toasts.show(ToastMessages.keptReadOnly)
         }
 
         var loaded = Dictionary(file.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -170,13 +174,29 @@ import PickrPersistence
     private func scheduleSave() {
         guard canSave else { return }
         pendingSave = KeptFile(items: items.values.sorted { $0.id < $1.id }, orphans: orphans)
-        guard saveTask == nil else { return }
+        retryPendingSave()
+    }
+
+    /// A retry uses the latest snapshot, including edits made after a failed write.
+    public func retryPendingSave() {
+        guard canSave, pendingSave != nil, saveTask == nil else { return }
         saveTask = Task { [weak self] in
             while let file = self?.takePendingSave(), let store = self?.store {
                 do {
                     try await store.save(file)
+                    if let id = self?.writeWarning {
+                        self?.toasts.dismiss(id)
+                        self?.writeWarning = nil
+                    }
                 } catch {
-                    Self.log.error("Couldn't save kept.json: \(String(describing: error), privacy: .public)")
+                    Self.log.error("Couldn't save kept.json: \(String(describing: error), privacy: .private)")
+                    guard let self else { return }
+                    // If something newer arrived while writing, give it its normal chance to save.
+                    if self.pendingSave != nil { continue }
+                    self.pendingSave = file
+                    self.toasts.showError(ToastMessages.keptSaveFailed) { [weak self] in self?.retryPendingSave() }
+                    self.writeWarning = self.toasts.current?.id
+                    break
                 }
             }
             self?.saveTask = nil

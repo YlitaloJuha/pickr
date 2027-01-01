@@ -32,14 +32,15 @@ public final class AppServices {
             statsRepository: StatsRepository(store: defaults),
             now: now()
         )
-        kept = KeptModel(store: keptStore)
         toasts = ToastCenter()
+        kept = KeptModel(store: keptStore, toasts: toasts)
         library = LibraryModel(client: client, settings: settings, kept: kept, now: now)
         curator = Curator(client: client, library: library, kept: kept, settings: settings, toasts: toasts, now: now)
         router = Router(library: library, curator: curator, settings: settings, toasts: toasts)
 
         // Every input change regroups; every list change revalidates the open review.
         settings.onGroupingChange = { [weak library] in library?.regroup() }
+        settings.onProtectionEnabled = { [weak router] in router?.review?.enableProtection() }
         kept.onChange = { [weak library] in library?.regroup() }
         library.keptMaintenance = curator
         library.onMomentsChange = { [weak router] in router?.review?.revalidate() }

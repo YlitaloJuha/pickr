@@ -89,10 +89,10 @@ nonisolated final class LivePhotoLibrary: PhotoLibraryClient {
         return await AssetQueries.fetchExistingIDs(among: ids)
     }
 
-    func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt {
+    func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt {
         switch LibraryIndexer.currentAccess() {
         case .full, .limited:
-            return try await Deleter.delete(ids, in: library)
+            return try await Deleter.delete(ids, protection: protection, in: library)
         case .notDetermined, .denied:
             throw .notAuthorized
         }

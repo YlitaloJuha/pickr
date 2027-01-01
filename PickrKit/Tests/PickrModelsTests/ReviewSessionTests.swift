@@ -411,3 +411,207 @@ struct ReviewSessionRevalidationTests {
         #expect(session.current?.id.anchor == id("c1"))
     }
 }
+
+@Suite("Review deletion safety")
+struct ReviewSafetyTests {
+    @Test func aPartialDeleteSparesNewFavoritesAndRatingsBeforeTheNextSnapshot() async throws {
+        let h = Harness()
+        await h.launch()
+        let b = try h.requireMoment("b1")
+        h.fake.setFavorite(id("b2"), true)
+        var rated = b.photos[2]
+        rated.rating = 3
+        h.fake.upsert([rated])
+        _ = await h.curator.commit(b, selection: Selection(kept: [id("b1")]))
+        #expect(h.fake.calls.delete == [ids("b4")])
+        #expect(h.kept.ids == Set(ids("b1", "b2", "b3")))
+        #expect(h.settings.stats.photosDeleted == 1)
+    }
+
+    @Test func allRemainingPhotosBecameProtected() async throws {
+        let h = Harness()
+        await h.launch()
+        let c = try h.requireMoment("c1")
+        h.fake.setFavorite(id("c2"), true)
+        #expect(await h.curator.commit(c, selection: Selection(kept: [id("c1")])) == .cancelled)
+        #expect(h.fake.calls.delete.isEmpty)
+        #expect(h.kept.ids.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func retryDoesNotUseAnOldSelection(leave: Bool) async throws {
+        let h = Harness()
+        await h.launch()
+        h.router.startReview(at: nil)
+        let session = try #require(h.router.review)
+        session.toggle(id("a1"))
+        h.fake.enqueueDeleteOutcomes(.fail(.unavailable))
+        #expect(await session.commit() == .failed(.unavailable))
+        if leave { h.router.endReview() } else { session.toggle(id("a2")) }
+        await h.toasts.performRetry()
+        #expect(h.fake.calls.delete == [ids("a2", "a3")])
+        #expect(h.settings.stats.photosDeleted == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func enablingProtectionKeepsFavoritesEvenIfTheyWereNeverPreselected(reopen: Bool) async throws {
+        let h = Harness(records: TestLibrary.burst("p", count: 4, daysAgo: 1, favorites: [2], ratings: [3: 4]))
+        await h.launch()
+        h.settings.protectFavorites = false
+        h.router.startReview(at: nil)
+        let session = try #require(h.router.review)
+        session.toggle(id("p1"))
+        if reopen { h.router.endReview() }
+        h.settings.protectFavorites = true
+        if reopen { h.router.startReview(at: nil) }
+        #expect(h.router.review?.selection.kept == Set(ids("p1", "p2", "p3")))
+    }
+
+    @Test(arguments: [false, true])
+    func aFailedKeptWriteCanRetryTheLatestList(foreground: Bool) async throws {
+        let h = Harness()
+        await h.launch()
+        let folder = h.keptURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: h.directory, withIntermediateDirectories: true)
+        try Data().write(to: folder)
+        h.curator.keepAside(try h.requireMoment("a1"))
+        await h.settle()
+        #expect(h.toasts.current?.isError == true)
+        h.curator.keepAside(try h.requireMoment("b1"))
+        await h.settle()
+        try FileManager.default.removeItem(at: folder)
+        if foreground {
+            h.toasts.dismiss()
+            h.kept.retryPendingSave()
+        } else {
+            await h.toasts.performRetry()
+        }
+        await h.settle()
+        #expect(try await h.keptFile().items.map(\.id).sorted() == ids("a1", "a2", "a3", "b1", "b2", "b3", "b4"))
+    }
+}
+
+extension ReviewSafetyTests {
+    @Test func sameAnchorAndCountCannotConfirmDifferentPhotos() async throws {
+        let h = Harness(records: TestLibrary.burst("p", count: 20, daysAgo: 1, spacing: 1))
+        await h.launch()
+        h.router.startReview(at: nil)
+        let session = try #require(h.router.review)
+        let moment = try #require(session.current)
+        let request = h.curator.wholeDeleteRequest(for: moment)
+        #expect(request.count == 20)
+        h.fake.remove(ids("p20"))
+        h.fake.upsert([AssetRecord(id: id("replacement"), created: moment.end)])
+        h.fake.emitSnapshot()
+        await h.settle()
+        #expect(session.current?.id == moment.id)
+        #expect(session.deletableCount == 20)
+        #expect(await session.deleteWhole(confirming: request) == .cancelled)
+        #expect(await h.curator.deleteWhole(confirming: request) == .cancelled)
+        #expect(h.fake.calls.delete.isEmpty)
+        let fresh = h.curator.wholeDeleteRequest(for: try #require(session.current))
+        _ = await session.deleteWhole(confirming: fresh)
+        #expect(h.fake.calls.delete.first?.last == id("replacement"))
+    }
+
+    @Test func aWholeDeleteRetryCannotExpandAfterProtectionChanges() async throws {
+        let h = Harness(records: TestLibrary.burst("p", count: 3, daysAgo: 1, favorites: [2]))
+        await h.launch()
+        let m = try h.requireMoment("p1")
+        let request = h.curator.wholeDeleteRequest(for: m)
+        h.fake.enqueueDeleteOutcomes(.fail(.unavailable))
+        #expect(await h.curator.deleteWhole(confirming: request) == .failed(.unavailable))
+        h.settings.protectFavorites = false
+        await h.toasts.performRetry()
+        #expect(await h.curator.deleteWhole(confirming: request) == .cancelled)
+        #expect(h.fake.calls.delete == [ids("p1", "p3")])
+    }
+}
+
+extension ReviewSafetyTests {
+    @Test func aWholeDeleteChecksProtectionEvenWithNoIndexedFavorites() async throws {
+        let h = Harness()
+        await h.launch()
+        let c = try h.requireMoment("c1")
+        let request = h.curator.wholeDeleteRequest(for: c)
+        h.fake.setFavorite(id("c2"), true)
+        h.fake.enqueueDeleteOutcomes(.fail(.unavailable))
+        #expect(await h.curator.deleteWhole(confirming: request) == .failed(.unavailable))
+        h.settings.protectFavorites = false
+        #expect(request != h.curator.wholeDeleteRequest(for: c))
+        await h.toasts.performRetry()
+        #expect(await h.curator.deleteWhole(confirming: request) == .cancelled)
+        #expect(h.fake.calls.delete == [ids("c1")])
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func repeatedRetriesMayOnlyNarrowThePreviousTargets(whole: Bool, review: Bool) async throws {
+        let h = Harness()
+        await h.launch()
+        let m = try h.requireMoment("b1")
+        h.fake.setFavorite(id("b2"), true)
+        h.fake.enqueueDeleteOutcomes(.fail(.unavailable), .fail(.unavailable))
+        if review {
+            h.router.startReview(at: m.id)
+            let session = try #require(h.router.review)
+            if whole { _ = await session.deleteWhole() }
+            else {
+                session.toggle(id("b1"))
+                _ = await session.commit()
+            }
+        } else if whole {
+            _ = await h.curator.deleteWhole(m)
+        } else {
+            _ = await h.curator.commit(m, selection: Selection(kept: [id("b1")]))
+        }
+        // The live library changes before the next index snapshot.
+        h.fake.setFavorite(id("b2"), false)
+        h.fake.setFavorite(id("b3"), true)
+        await h.toasts.performRetry()
+        h.fake.setFavorite(id("b3"), false)
+        await h.toasts.performRetry()
+        let first = whole ? ids("b1", "b3", "b4") : ids("b3", "b4")
+        let next = whole ? ids("b1", "b4") : ids("b4")
+        #expect(h.fake.calls.delete == [first, next, next])
+        #expect(h.kept.ids == Set(whole ? ids("b2", "b3") : ids("b1", "b2", "b3")))
+        #expect(h.settings.stats.photosDeleted == next.count)
+    }
+}
+
+extension ReviewSafetyTests {
+    @Test func aDelayedCommitCannotIncludeAPhotoThatJoinedAfterTheTap() async throws {
+        let h = Harness()
+        await h.launch()
+        h.router.startReview(at: nil)
+        let session = try #require(h.router.review)
+        session.toggle(id("a1"))
+        let request = try #require(session.commitRequest)
+        let original = try #require(session.current)
+        h.fake.upsert([AssetRecord(id: id("a4"), created: original.end.addingTimeInterval(1))])
+        h.fake.emitSnapshot()
+        await h.settle()
+        #expect(session.current?.id == original.id)
+        #expect(session.current?.count == 4)
+        #expect(await session.commit(confirming: request) == .cancelled)
+        #expect(h.fake.calls.delete.isEmpty)
+        #expect(h.kept.ids.isEmpty)
+    }
+
+    @Test func aDelayedCommitChecksSelectionAndProtection() async throws {
+        let h = Harness()
+        await h.launch()
+        h.router.startReview(at: nil)
+        let session = try #require(h.router.review)
+        session.toggle(id("a1"))
+        let request = try #require(session.commitRequest)
+        session.toggle(id("a2"))
+        #expect(await session.commit(confirming: request) == .cancelled)
+        session.toggle(id("a2"))
+        h.settings.protectFavorites = false
+        #expect(await session.commit(confirming: request) == .cancelled)
+        #expect(h.fake.calls.delete.isEmpty)
+        let fresh = try #require(session.commitRequest)
+        _ = await session.commit(confirming: fresh)
+        #expect(h.fake.calls.delete == [ids("a2", "a3")])
+    }
+}

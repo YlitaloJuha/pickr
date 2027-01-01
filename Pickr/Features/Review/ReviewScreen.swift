@@ -41,7 +41,7 @@ struct ReviewScreen: View {
     /// The All focus ring's tile, or `nil` while hidden.
     @State private var ring: Int?
     @State private var gridColumns = PhotoGridLayout.minimumColumns
-    @State private var bulkDelete: ReviewBulkDelete?
+    @State private var bulkDelete: WholeDeleteRequest?
     /// Bumped for each keep or unkeep this screen makes (tap, swipe up, toggle, number key).
     @State private var keepToggles = 0
     /// The last frame shown, for the pop after the queue ended (the session is then empty).
@@ -296,11 +296,11 @@ struct ReviewScreen: View {
     /// Delete 4 Photos, or Keep All & Next. Started in a `Task`, never in `.task`, so a
     /// container swap while the system dialog is up can't cancel it.
     private func commit() {
-        guard session.canCommit else { return }
+        guard let request = session.commitRequest else { return }
         let session = session
         let haptics = appHaptics
         Task {
-            haptics?.play(for: await session.commit())
+            haptics?.play(for: await session.commit(confirming: request))
         }
     }
 
@@ -311,26 +311,19 @@ struct ReviewScreen: View {
     }
 
     private func requestDeleteAll() {
-        guard session.canMoveOn, session.canDeleteWhole, let moment = session.current else { return }
-        if session.needsBulkConfirmation {
-            bulkDelete = ReviewBulkDelete(momentID: moment.id, count: session.deletableCount)
+        guard session.canMoveOn, let request = session.wholeDeleteRequest, request.count > 0 else { return }
+        if request.count >= Curator.bulkConfirmationThreshold {
+            bulkDelete = request
         } else {
-            deleteAll()
+            confirmDeleteAll(request)
         }
     }
 
-    private func confirmDeleteAll(_ request: ReviewBulkDelete) {
-        // The moment may have changed while the dialog was up.
-        guard session.current?.id == request.momentID else { return }
-        deleteAll()
-    }
-
-    private func deleteAll() {
-        guard session.canMoveOn else { return }
+    private func confirmDeleteAll(_ request: WholeDeleteRequest) {
         let session = session
         let haptics = appHaptics
         Task {
-            haptics?.play(for: await session.deleteWhole())
+            haptics?.play(for: await session.deleteWhole(confirming: request))
         }
     }
 }

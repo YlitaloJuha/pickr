@@ -12,11 +12,11 @@ import Synchronization
 ///   snapshot of the visible records); `emit(_:)` and `emitSnapshot(isComplete:)` send more.
 /// - `refresh()` emits a complete snapshot when `snapshotOnRefresh` is on (the default), and
 ///   can be held with `holdRefreshes()` to test single-flight behaviour.
-/// - `delete(_:)` follows `Deleter`: hidden or missing photos are reported as missing, and
+/// - `delete(_:protection:)` follows `Deleter`: hidden or missing photos are reported as missing, and
 ///   nothing found throws `.nothingToDelete`. Scripted outcomes replace the real delete.
 ///   `holdDeletes()` keeps deletes waiting, as if the system dialog were still up.
 public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
-    /// What the next `delete(_:)` does.
+    /// What the next `delete(_:protection:)` does.
     public enum DeleteOutcome: Sendable {
         /// Delete the photos that are visible; report the rest as missing.
         case succeed
@@ -145,7 +145,7 @@ public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
         state.withLock { $0.sizes.merge(sizes) { _, new in new } }
     }
 
-    /// Queues outcomes for the next `delete(_:)` calls; once used up, deletes succeed.
+    /// Queues outcomes for the next `delete(_:protection:)` calls; once used up, deletes succeed.
     public func enqueueDeleteOutcomes(_ outcomes: DeleteOutcome...) {
         state.withLock { $0.deleteOutcomes += outcomes }
     }
@@ -207,13 +207,13 @@ public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
         state.withLock { $0.heldRefreshes.count }
     }
 
-    /// Makes `delete(_:)` wait, after recording the call, until `releaseDeletes()`: the
+    /// Makes `delete(_:protection:)` wait, after recording the call, until `releaseDeletes()`: the
     /// system delete dialog is still up.
     public func holdDeletes() {
         state.withLock { $0.holdsDeletes = true }
     }
 
-    /// Lets every held `delete(_:)` go on, and the following ones run straight through.
+    /// Lets every held `delete(_:protection:)` go on, and the following ones run straight through.
     public func releaseDeletes() {
         let held = state.withLock { state in
             state.holdsDeletes = false
@@ -223,7 +223,7 @@ public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
         for continuation in held { continuation.resume() }
     }
 
-    /// The number of `delete(_:)` calls waiting in `holdDeletes()`.
+    /// The number of `delete(_:protection:)` calls waiting in `holdDeletes()`.
     public var heldDeleteCount: Int {
         state.withLock { $0.heldDeletes.count }
     }
@@ -308,7 +308,7 @@ public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
         }
     }
 
-    public func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt {
+    public func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt {
         let mustWait = state.withLock { state in
             state.calls.delete.append(ids)
             return state.holdsDeletes
@@ -324,13 +324,15 @@ public nonisolated final class FakePhotoLibrary: PhotoLibraryClient {
             }
         }
         let result: Result<DeletionReceipt, LibraryError> = state.withLock { state in
+            let records = ids.compactMap { state.records[$0] }
+            guard !records.isEmpty else { return .failure(.nothingToDelete) }
+            guard records.allSatisfy(protection.allows) else { return .failure(.selectionChanged) }
             let outcome = state.deleteOutcomes.isEmpty ? .succeed : state.deleteOutcomes.removeFirst()
             switch outcome {
             case let .fail(error):
-                return .failure(error)
+                return .failure(error == .cancelled || records.count == ids.count ? error : .selectionChanged)
             case .succeed:
-                let found = ids.filter { state.records[$0] != nil }
-                guard !found.isEmpty else { return .failure(.nothingToDelete) }
+                let found = records.map(\.id)
                 for id in found { state.records[id] = nil }
                 let foundSet = Set(found)
                 return .success(DeletionReceipt(deleted: found, missing: ids.filter { !foundSet.contains($0) }))

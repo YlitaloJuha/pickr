@@ -170,7 +170,7 @@ struct AdaptiveRouterInvariantTests {
         #expect(h.router.scrollTarget == momentID("b1"), "the last reviewed moment still listed")
     }
 
-    @Test func aTryAgainAfterMovingOnCountsWithoutMovingTheReview() async throws {
+    @Test func aTryAgainAfterMovingOnCannotDeleteThePreviousMoment() async throws {
         let h = Harness()
         await h.launch()
         h.router.startReview(at: nil)
@@ -183,9 +183,10 @@ struct AdaptiveRouterInvariantTests {
         await h.toasts.performRetry()
 
         #expect(session.current?.id == momentID("c1"), "the review stays where the person is")
-        #expect(h.moment("a1") == nil)
-        #expect(session.summary.moments == 1)
-        #expect(session.summary.photos == 2)
+        #expect(h.moment("a1") != nil)
+        #expect(h.fake.calls.delete.count == 1)
+        #expect(session.summary.moments == 0)
+        #expect(session.summary.photos == 0)
     }
 
     @Test func noMoveWhileACommitWaitsForPhotoKit() async throws {
@@ -200,6 +201,13 @@ struct AdaptiveRouterInvariantTests {
         let commit = Task { await session.commit() }
         #expect(await eventually { h.fake.heldDeleteCount == 1 })
         #expect(session.isCommitting)
+        session.toggle(id("b2"))
+        session.invert()
+        session.clear()
+        session.selectAll()
+        session.toggleCurrentPhoto()
+        session.togglePhoto(at: 1)
+        #expect(session.selection.kept == [id("b1")])
 
         h.router.startReview(at: momentID("c1"))
         h.router.reviewSelection = momentID("a1")

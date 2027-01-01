@@ -112,14 +112,14 @@ The background is **blurred photos from the screen**, so the system glass above 
 - **What is scanned:** images with a capture date; hidden photos excluded; screenshots, Live Photos (one item), edited and iCloud-only photos included; bursts by their representative only; Kept photos removed before grouping.
 - **Defaults:** "Photos taken within" 1 min (10 sec, 30 sec, 1 min, 3 min, or Other… for 1–120 min; `TimeWindow`), "Look back" Month (Week, 2 Weeks, Month, Everything, or Pick Dates…; `ScanRange` `d7`/`d14`/`d30`/`all`/`custom`), Vibration on, "Never delete favorites" on.
 - **Tap to keep:** nothing is pre-selected except protected photos. A commit needs at least one kept and one deleted photo. After a partial delete the keepers go to Kept under "Photos you picked" (`reviewed`), so they never come back as leftovers.
-- **Deletion:** one PhotoKit request per commit. A cancel is silent. On success the moment disappears at once. Stats change only after a confirmed delete.
+- **Deletion:** at most one PhotoKit request per commit. A cancel is silent. On success the moment disappears at once. Stats change only after a confirmed delete.
 - **Savings:** cards show the keep-one estimate (total minus the largest photo), as "… to free up"; the main button ("Delete 4 Photos" / "Frees up 6.8 MB") shows the exact sum. Unknown sizes make the figure "about …".
 
 The golden cases are in `PickrCoreTests`. The fixture is the 40 test photos: 10 moments at a 10 s window, 9 at 30 s, 7 at 1 min, 3 at 3 min and 1 at 4 min.
 
 ## Contracts
 
-`PickrCore/Contracts/` holds the shared types: `PhotoID`, `AssetRecord`, `Moment` and `MomentID` (the earliest photo's ID, so a moment keeps its identity across refreshes), `MomentList`, `ByteEstimate`, `TimeWindow`, `ScanRange`, `GroupingSettings`, `LibraryAccess`, `LibraryError`, `IndexEvent`, `DeletionReceipt` and the `PhotoLibraryClient` protocol:
+`PickrCore/Contracts/` holds the shared types: `PhotoID`, `AssetRecord`, `Moment` and `MomentID` (the earliest photo's ID, so a moment keeps its identity across refreshes), `MomentList`, `ByteEstimate`, `TimeWindow`, `ScanRange`, `GroupingSettings`, `LibraryAccess`, `LibraryError`, `IndexEvent`, `DeletionProtection`, `DeletionReceipt` and the `PhotoLibraryClient` protocol:
 
 ```swift
 public protocol PhotoLibraryClient: Sendable {
@@ -130,7 +130,7 @@ public protocol PhotoLibraryClient: Sendable {
     func resolveSizes(_ ids: [PhotoID]) async -> SizeTable
     func currentRecords(_ ids: [PhotoID]) async -> [AssetRecord]   // re-fetch, hidden excluded
     func existingIDs(among ids: [PhotoID]) async -> Set<PhotoID>   // hidden INCLUDED (prune safety)
-    func delete(_ ids: [PhotoID]) async throws(LibraryError) -> DeletionReceipt
+    func delete(_ ids: [PhotoID], protection: DeletionProtection) async throws(LibraryError) -> DeletionReceipt
 }
 ```
 
@@ -140,7 +140,7 @@ The pure algorithms sit next to the contracts in `PickrCore`: `Clusterer`, `Mome
 
 What the views can count on:
 
-- **Toasts come from the models, never from views.** `Curator` posts the delete, Keep All and Show Again toasts (Keep All and Show Again with Undo; Show All Again without) and an error toast with Try Again on every failure. `ReviewSession` posts "this moment changed"; `Router` posts the end-of-review summary, only if something was deleted. `ToastCenter.show(_:undo:)`, `showError(_:retry:)` and `dismiss(_:)` are the API, and `ToastCenter` is the only timer: 5 s, or 10 s while VoiceOver runs (`ToastHost` sets `displayDuration`). Views only add haptics, from the returned `CommitResult` or with `.sensoryFeedback` on `toasts.current?.id`. The toast texts live in `PickrModels/ToastMessages.swift`. That target has no resources, so they are added to `Localizable.xcstrings` by hand.
+- **Toasts come from the models, never from views.** `Curator` posts the delete, Keep All and Show Again toasts (Keep All and Show Again with Undo; Show All Again without) and a failure toast with Try Again when the attempted selection can be retried safely. `ReviewSession` posts "this moment changed"; `Router` posts the end-of-review summary, only if something was deleted. `ToastCenter.show(_:undo:)`, `showError(_:retry:)` and `dismiss(_:)` are the API, and `ToastCenter` is the only timer: 5 s, or 10 s while VoiceOver runs (`ToastHost` sets `displayDuration`). Views only add haptics, from the returned `CommitResult` or with `.sensoryFeedback` on `toasts.current?.id`. The toast texts live in `PickrModels/ToastMessages.swift`. That target has no resources, so they are added to `Localizable.xcstrings` by hand.
 - **Rules for buttons and menus:** `Curator.canDeleteWhole(_:)` (false when every photo is protected: disable Delete All, say "Favorites are kept.") and `needsBulkConfirmation(wholeMoment:)` (20 or more deletable photos: show the extra dialog first). `ReviewSession` mirrors them for the current moment (`canDeleteWhole`, `needsBulkConfirmation`, `deletableCount`) and adds `isCommitting` (true while the iOS dialog is up: disable the bar), `deletionEstimate` (the exact size on the main button) and `keepAside()` (Keep All from the ⋯ menu, then move on).
 - **Review lifecycle (`Router`):** `review != nil` exactly while `.review` is on `momentsPath`; popping it (Back, or `endReview()`) ends the session. Selections of moments left without a commit are remembered for the app session. Live refresh and returning to a moment keep newly protected photos when protection is enabled, preserving explicit choices for existing favorites. One by One follows the current photo by ID across a refresh. When the queue ends, `Router` pops, posts the summary and sets `scrollTarget` to the last reviewed moment still listed; on Back or Esc mid-review `closeReview()` sets it to the current moment. The Moments list scrolls there without animation, behind Review, and sets it back to `nil`, so the zoom returns to a card on screen. The review destination keeps the `ReviewSession` it was built with (in `@State`), so the pop animation never shows an empty frame. `startReview(at:)` does nothing when the list is empty or the moment is gone, and closes any open sheet.
 - **Launch:** `AppServices.init` only reads settings, so `onboardingCompleted` is right from the first frame. `launch()` doesn't open What's New; `RootView` presents it while `settings.showsWhatsNew` is true and calls `dismissWhatsNew()` on Continue (it stores `SettingsModel.whatsNewVersion`, "2.0").
@@ -182,16 +182,18 @@ Changing a contract is a deliberate act: say so in the PR, and update the fake, 
 **The viewer** (`PhotoPager`, UIKit): each page asks for a quick `tile` image alongside the `viewer` image, so a page is never blank. A spinner appears only if the viewer image takes longer than 0.4 s. A viewer stream carries only the high-quality image, so a stream that ends empty means the load failed. The page then keeps the tile image and says "Couldn't download from iCloud", or "Couldn't load this photo" if nothing loaded; VoiceOver hears the note too. Don't put a placeholder back into the viewer stream. Not done yet (an `ImageLoadEvent` stream, proposed): a progress ring that fills up, and showing the iCloud note only for network errors.
 
 **Deletion.** `Deleter.swift` is the **only** place that calls `PHAssetChangeRequest.deleteAssets`:
-1. Re-fetch the IDs, hidden photos excluded.
-2. If nothing is left, throw `.nothingToDelete`.
-3. `PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(fetchResult) }`. iOS shows its own dialog; photos go to Recently Deleted for 30 days.
+1. Re-fetch the IDs and use `AssetQueries.record(for:)` on the exact assets to be passed to Photos. Only visible images with a capture date qualify.
+2. If nothing is left, throw `.nothingToDelete`. If protection disallows any final record, throw `.selectionChanged` before requesting changes. The app refreshes the moment without a retry, a stats update or a Kept entry.
+3. `PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(assets as NSArray) }`. iOS shows its own dialog; photos go to Recently Deleted for 30 days.
 4. Return `DeletionReceipt(deleted:missing:)`. Stats count `deleted`, never what was requested.
 
 **Safety rails** (in `Curator` and `Deleter`):
 - Favorite or rated photos start as kept when "Never delete favorites" is on (the default), and Delete All skips them ("Favorites are kept."). A moment of only protected photos can't be deleted whole.
-- A bulk delete of 20 photos or more asks once more in the app before the iOS dialog.
+- With protection on, both delete paths re-read target records and submit only verified IDs. Missing IDs leave the local index when the moment finishes and never enter Kept. Newly protected photos are spared. A partial delete can still include a favorite or rated photo the user explicitly unchecked in the reviewed moment. Enabling protection marks favorites and rated photos in the open review, and selections saved with protection off pick them up when reopened.
+- **Delete All** snapshots the protection setting, moment and target IDs in `WholeDeleteRequest`. Both the list and Review ask once more before the iOS dialog for 20 or more targets. Changing the moment or the intended targets invalidates the request, even with the same anchor and count.
+- The review button and keyboard shortcut capture the session, moment, selection and protection setting before dispatch. A change before execution cancels the request. Selection edits are disabled while a commit is in progress. A review retry requires the same active session, moment, selection and protection setting. A new review never inherits a pending delete. Every retry is limited to the last photo IDs actually sent to PhotoKit, even if a favorite has since lost its star.
 - Once one photo is kept, every photo that will be deleted shows a trash badge, and the main button always states the count ("Delete 4 Photos").
-- Cancel is silent; any real failure shows an error toast with Try Again, on every path.
+- System cancellation is silent. Failures offer Try Again when targets are still known. If preflight lost access or a failed final request omitted a photo, refresh instead of allowing an expanded retry.
 
 **Errors** map to `LibraryError`: user cancelled (3072, in either the Photos or the Cocoa domain) → `.cancelled`; access denied or restricted → `.notAuthorized`; library offline or switching → `.unavailable`; network errors → `.network`; `limitExceeded` → `.limitExceeded`; anything else → `.failed(domain:code:)`.
 
