@@ -148,7 +148,9 @@ Read about [how Pickr. works](https://github.com/YlitaloJuha/pickr/blob/main/doc
 
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/YlitaloJuha/pickr/issues). The [contributing guide](https://github.com/YlitaloJuha/pickr/blob/main/docs/CONTRIBUTING.md) covers building, testing and keeping Pickr. private. Please [report security problems privately](https://github.com/YlitaloJuha/pickr/blob/main/docs/SECURITY.md).
+**Maintenance mode.** New features are on hold. Updates focus on security, compatibility and bugs that affect existing workflows.
+
+Please report bugs as [issues](https://github.com/YlitaloJuha/pickr/issues). The [contributing guide](https://github.com/YlitaloJuha/pickr/blob/main/docs/CONTRIBUTING.md) covers building, testing and keeping Pickr. private. Please [report security problems privately](https://github.com/YlitaloJuha/pickr/blob/main/docs/SECURITY.md).
 
 ## No warranty
 
