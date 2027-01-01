@@ -190,7 +190,7 @@ import PickrCore
     /// Decide later: the moment stays in the list and keeps its selection.
     public func skip() {
         guard let current, !isCommitting, !isFinished else { return }
-        memory.remember(selection, for: current.id)
+        memory.remember(selection, for: current)
         advance()
     }
 
@@ -235,20 +235,13 @@ import PickrCore
             return
         }
         guard fresh != old else { return }
-        var updated = selection
-        updated.restrict(to: fresh)
-        if settings.protectFavorites {
-            // New members follow the usual rule: protected photos start as kept.
-            let oldMembers = Set(old.photoIDs)
-            for photo in fresh.photos where photo.isProtected && !oldMembers.contains(photo.id) {
-                updated.toggle(photo.id)
-            }
-        }
+        let focus = currentPhoto?.id
+        let updated = SavedSelection(selection, in: old).restored(in: fresh, protect: settings.protectFavorites)
         queue[cursor] = fresh
         if visited.insert(fresh.id).inserted { reviewedMoments.append(fresh.id) }
         current = fresh
         selection = updated
-        singleIndex = min(singleIndex, fresh.count - 1)
+        singleIndex = focus.flatMap { fresh.photoIDs.firstIndex(of: $0) } ?? min(singleIndex, fresh.count - 1)
     }
 
     /// Moves the open session to `queue[start]` with `queue` as the new queue (a sidebar
@@ -258,7 +251,7 @@ import PickrCore
     func restart(queue newQueue: [Moment], startingAt start: Int) {
         precondition(newQueue.indices.contains(start), "The review must start at a queued moment")
         guard isActive, !isFinished, !isCommitting else { return }
-        if let current { memory.remember(selection, for: current.id) }
+        if let current { memory.remember(selection, for: current) }
         queue = newQueue
         total = newQueue.count
         visited = []
@@ -270,7 +263,7 @@ import PickrCore
         guard isActive else { return }
         isActive = false
         if let current, !isFinished {
-            memory.remember(selection, for: current.id)
+            memory.remember(selection, for: current)
         }
     }
 
@@ -355,12 +348,8 @@ import PickrCore
         reviewedMoments.append(moment.id)
         current = moment
         singleIndex = 0
-        if var remembered = memory.selection(for: moment.id) {
-            remembered.restrict(to: moment)
-            selection = remembered
-        } else {
-            selection = .initial(for: moment, protectFavorites: settings.protectFavorites)
-        }
+        selection = memory.selection(for: moment, protect: settings.protectFavorites)
+            ?? .initial(for: moment, protectFavorites: settings.protectFavorites)
     }
 
     private func finish() {
@@ -376,17 +365,33 @@ import PickrCore
     }
 }
 
-/// Selections of moments the user left without committing, for the rest of the app session
-/// (§3.4 "Leave Review: the selection is kept for the session"). In memory only.
-final class SelectionMemory {
-    private var selections: [MomentID: Selection] = [:]
+/// Keep newly protected photos without undoing an explicit decision about an existing favorite.
+private struct SavedSelection {
+    let selection: Selection
+    let protectedIDs: Set<PhotoID>
 
-    func selection(for id: MomentID) -> Selection? {
-        selections[id]
+    init(_ selection: Selection, in moment: Moment) {
+        self.selection = selection
+        protectedIDs = moment.protectedIDs
     }
 
-    func remember(_ selection: Selection, for id: MomentID) {
-        selections[id] = selection
+    func restored(in moment: Moment, protect: Bool) -> Selection {
+        var kept = selection.kept.intersection(moment.photoIDs)
+        if protect { kept.formUnion(moment.protectedIDs.subtracting(protectedIDs)) }
+        return Selection(kept: kept)
+    }
+}
+
+/// Selections of moments left without committing, for this app session only.
+final class SelectionMemory {
+    private var selections: [MomentID: SavedSelection] = [:]
+
+    func selection(for moment: Moment, protect: Bool) -> Selection? {
+        selections[moment.id]?.restored(in: moment, protect: protect)
+    }
+
+    func remember(_ selection: Selection, for moment: Moment) {
+        selections[moment.id] = SavedSelection(selection, in: moment)
     }
 
     func forget(_ id: MomentID) {
