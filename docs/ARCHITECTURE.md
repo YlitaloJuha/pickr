@@ -189,7 +189,9 @@ Changing a contract is a deliberate act: say so in the PR, and update the fake, 
 
 **Safety rails** (in `Curator` and `Deleter`):
 - Favorite or rated photos start as kept when "Never delete favorites" is on (the default), and Delete All skips them ("Favorites are kept."). A moment of only protected photos can't be deleted whole.
-- A bulk delete of 20 photos or more asks once more in the app before the iOS dialog.
+- With protection on, partial deletes re-read target records and spare newly protected photos. Unchecking a favorite already shown in the moment remains an explicit choice. Enabling protection marks favorites and rated photos in the open review, and selections saved with protection off pick them up when reopened.
+- **Delete All** snapshots the moment and target IDs in `WholeDeleteRequest`. Both the list and Review ask once more before the iOS dialog for 20 or more targets. Changing the moment or the intended targets invalidates the request, even with the same anchor and count.
+- Selection edits are disabled while a commit is in progress. A review retry requires the same active session, moment, selection and protection setting. A new review never inherits a pending delete.
 - Once one photo is kept, every photo that will be deleted shows a trash badge, and the main button always states the count ("Delete 4 Photos").
 - Cancel is silent; any real failure shows an error toast with Try Again, on every path.
 

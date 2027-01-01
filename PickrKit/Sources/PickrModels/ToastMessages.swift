@@ -31,6 +31,14 @@ nonisolated enum ToastMessages {
         )
     }
 
+    static var keptSaveFailed: String {
+        String(localized: "Couldn’t save your Kept list. Your changes are still here.", bundle: .main, comment: "A Kept write failed. Try Again retries the latest changes.")
+    }
+
+    static var keptReadOnly: String {
+        String(localized: "Couldn’t open your Kept list. Changes won’t be saved.", bundle: .main, comment: "The existing Kept file cannot safely be replaced.")
+    }
+
     /// "Moment kept.", shown with Undo (Keep All).
     static var keptAside: String {
         String(

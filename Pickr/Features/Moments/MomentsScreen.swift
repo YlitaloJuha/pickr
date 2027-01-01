@@ -369,12 +369,13 @@ struct MomentsScreen: View {
     /// Started in a `Task`, never in `.task`, so a container swap while the iOS dialog is up
     /// can't cancel the delete. The app plays the haptic: the last moment's delete replaces
     /// this screen in a split.
-    private func deleteAll(_ moment: Moment) {
+    private func deleteAll(_ request: WholeDeleteRequest) {
+        let moment = request.moment
         guard let curator else { return }
         leaving = moment.id
         let haptics = appHaptics
         Task {
-            let result = await curator.deleteWhole(moment)
+            let result = await curator.deleteWhole(confirming: request)
             haptics?.play(for: result)
             if leaving == moment.id, library.moment(moment.id) != nil { leaving = nil }
         }

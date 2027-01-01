@@ -59,7 +59,7 @@ import PickrCore
     @ObservationIgnored private var visited: Set<MomentID> = []
     /// The moments shown, in order. `Router` scrolls the list to the last one still listed.
     @ObservationIgnored private(set) var reviewedMoments: [MomentID] = []
-    /// `false` once the user left the review; a late Try Again then changes nothing here.
+    /// Leaving the review invalidates any pending retry.
     @ObservationIgnored private(set) var isActive = true
 
     init(
@@ -136,7 +136,7 @@ import PickrCore
     /// `true` while Skip, Keep All and Delete All can act: there is a moment on screen, no
     /// commit is waiting for PhotoKit and the session hasn't finished.
     public var canMoveOn: Bool {
-        current != nil && !isCommitting && !isFinished
+        isActive && current != nil && !isCommitting && !isFinished
     }
 
     /// `true` when `commit()` would act: `canMoveOn`, and at least one photo is kept.
@@ -147,34 +147,35 @@ import PickrCore
     // MARK: - Selection
 
     public func toggle(_ id: PhotoID) {
-        guard let current, current.photoIDs.contains(id) else { return }
+        guard canMoveOn, let current, current.photoIDs.contains(id) else { return }
         selection.toggle(id)
     }
 
     public func invert() {
-        guard let current else { return }
+        guard canMoveOn, let current else { return }
         selection.invert(in: current)
     }
 
     public func selectAll() {
-        guard let current else { return }
+        guard canMoveOn, let current else { return }
         selection.selectAll(in: current)
     }
 
     public func clear() {
+        guard canMoveOn else { return }
         selection.clear()
     }
 
     /// Space in One by One: keeps or unkeeps `currentPhoto`.
     public func toggleCurrentPhoto() {
-        guard let photo = currentPhoto else { return }
+        guard canMoveOn, let photo = currentPhoto else { return }
         selection.toggle(photo.id)
     }
 
     /// Keys 1–9: keeps or unkeeps the photo at `index` (0-based) of the current moment.
     /// Out-of-range indexes are ignored.
     public func togglePhoto(at index: Int) {
-        guard let current, current.photos.indices.contains(index) else { return }
+        guard canMoveOn, let current, current.photos.indices.contains(index) else { return }
         selection.toggle(current.photos[index].id)
     }
 
@@ -189,8 +190,8 @@ import PickrCore
 
     /// Decide later: the moment stays in the list and keeps its selection.
     public func skip() {
-        guard let current, !isCommitting, !isFinished else { return }
-        memory.remember(selection, for: current)
+        guard canMoveOn, let current else { return }
+        memory.remember(selection, for: current, protect: settings.protectFavorites)
         advance()
     }
 
@@ -199,21 +200,33 @@ import PickrCore
     /// Try Again).
     @discardableResult
     public func commit() async -> CommitResult {
-        guard let moment = current, !isCommitting, !isFinished else { return .cancelled }
-        return await commit(moment, selection: selection)
+        guard canMoveOn, let moment = current else { return .cancelled }
+        return await perform(moment, whole: nil)
     }
 
-    /// Delete Moment: deletes every unprotected photo. Confirm first when
-    /// `needsBulkConfirmation` is `true`.
+    public var wholeDeleteRequest: WholeDeleteRequest? {
+        current.map(curator.wholeDeleteRequest(for:))
+    }
+
+    /// The request comes from the original gesture, before the dialog or Task.
+    @discardableResult
+    public func deleteWhole(confirming request: WholeDeleteRequest) async -> CommitResult {
+        guard canMoveOn, current == request.moment else {
+            if isActive { toasts.show(ToastMessages.momentChanged) }
+            return .cancelled
+        }
+        return await perform(request.moment, whole: request)
+    }
+
     @discardableResult
     public func deleteWhole() async -> CommitResult {
-        guard let moment = current, !isCommitting, !isFinished else { return .cancelled }
-        return await deleteWhole(moment)
+        guard let request = wholeDeleteRequest else { return .cancelled }
+        return await deleteWhole(confirming: request)
     }
 
     /// Keep Moment from the ⋯ menu: sends the whole moment to Kept and moves on.
     public func keepAside() {
-        guard let moment = current, !isCommitting, !isFinished else { return }
+        guard canMoveOn, let moment = current else { return }
         // The moment leaves the list inside this call; that is this session's own doing,
         // not a library change to revalidate against.
         commitsInFlight += 1
@@ -223,6 +236,12 @@ import PickrCore
     }
 
     // MARK: - Internal (Router, AppServices)
+
+    /// Turning protection on is a fresh request to keep favorites and rated photos.
+    func enableProtection() {
+        guard let current else { return }
+        selection = Selection(kept: selection.kept.union(current.protectedIDs))
+    }
 
     /// Follows the current moment after the library or Kept changed.
     func revalidate() {
@@ -251,7 +270,7 @@ import PickrCore
     func restart(queue newQueue: [Moment], startingAt start: Int) {
         precondition(newQueue.indices.contains(start), "The review must start at a queued moment")
         guard isActive, !isFinished, !isCommitting else { return }
-        if let current { memory.remember(selection, for: current) }
+        if let current { memory.remember(selection, for: current, protect: settings.protectFavorites) }
         queue = newQueue
         total = newQueue.count
         visited = []
@@ -263,38 +282,30 @@ import PickrCore
         guard isActive else { return }
         isActive = false
         if let current, !isFinished {
-            memory.remember(selection, for: current)
+            memory.remember(selection, for: current, protect: settings.protectFavorites)
         }
     }
 
     // MARK: - Private
 
-    /// Commits `moment` as selected. A Try Again from the error toast comes back here while
-    /// the review is open, so a successful retry also moves the review on; after the user
-    /// left, it goes to `Curator` directly.
-    private func commit(_ moment: Moment, selection: Selection) async -> CommitResult {
-        commitsInFlight += 1
-        let result = await curator.commit(moment, selection: selection) { [weak self, weak curator = self.curator] in
-            if let self, self.isActive {
-                _ = await self.commit(moment, selection: selection)
-            } else {
-                _ = await curator?.commit(moment, selection: selection)
+    /// Never replay an old delete after the person changed their selection or left the moment.
+    private func perform(_ moment: Moment, whole: WholeDeleteRequest?) async -> CommitResult {
+        let selected = selection
+        let protect = settings.protectFavorites
+        let retry: ToastCenter.Action = { [weak self] in
+            guard let self, self.canMoveOn else { return }
+            guard self.current == moment, self.selection == selected, self.settings.protectFavorites == protect else {
+                self.toasts.show(ToastMessages.momentChanged)
+                return
             }
+            _ = await self.perform(moment, whole: whole)
         }
-        commitsInFlight -= 1
-        handle(result, for: moment)
-        return result
-    }
-
-    /// Delete Moment for `moment`, with Try Again handled like `commit(_:selection:)`.
-    private func deleteWhole(_ moment: Moment) async -> CommitResult {
         commitsInFlight += 1
-        let result = await curator.deleteWhole(moment) { [weak self, weak curator = self.curator] in
-            if let self, self.isActive {
-                _ = await self.deleteWhole(moment)
-            } else {
-                _ = await curator?.deleteWhole(moment)
-            }
+        let result: CommitResult
+        if let whole {
+            result = await curator.deleteWhole(confirming: whole, retry: retry)
+        } else {
+            result = await curator.commit(moment, selection: selected, retry: retry)
         }
         commitsInFlight -= 1
         handle(result, for: moment)
@@ -370,9 +381,9 @@ private struct SavedSelection {
     let selection: Selection
     let protectedIDs: Set<PhotoID>
 
-    init(_ selection: Selection, in moment: Moment) {
+    init(_ selection: Selection, in moment: Moment, protect: Bool = true) {
         self.selection = selection
-        protectedIDs = moment.protectedIDs
+        protectedIDs = protect ? moment.protectedIDs : []
     }
 
     func restored(in moment: Moment, protect: Bool) -> Selection {
@@ -390,8 +401,8 @@ final class SelectionMemory {
         selections[moment.id]?.restored(in: moment, protect: protect)
     }
 
-    func remember(_ selection: Selection, for moment: Moment) {
-        selections[moment.id] = SavedSelection(selection, in: moment)
+    func remember(_ selection: Selection, for moment: Moment, protect: Bool) {
+        selections[moment.id] = SavedSelection(selection, in: moment, protect: protect)
     }
 
     func forget(_ id: MomentID) {

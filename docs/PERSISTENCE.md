@@ -83,7 +83,7 @@ Reading and writing `kept.json`:
 - **A newer `version`** throws `KeptStoreError.unsupportedVersion` and leaves the file untouched. The migration stops (the schema version stays unset), and `KeptModel` keeps changes in memory instead of overwriting the file.
 - **An unreadable file** (invalid JSON, an unknown `kind`, a bad date, no `items`) is renamed to `kept.unreadable-<UUID>.json` in the same folder, then `KeptStoreError.unreadable(preservedAt:)` is thrown. The next load starts empty instead of failing at every launch, a later save can't overwrite the damaged copy, and the migration re-imports the intact v1 list.
 - **Any other error** (a read before the first unlock, a folder where the file should be) is rethrown and never moves the file; `KeptModel` then doesn't save over it.
-- **Saves** go through one writer task in `KeptModel`, so they land in order and a burst of changes costs one write.
+- **Saves** go through one writer task in `KeptModel`. If a write fails, the latest unsaved snapshot stays in memory. A warning offers **Try Again**. Returning from the background or making another change also retries the latest list. Closing the app before a successful write can lose unsaved changes. An unsafe initial read still disables all writes and retries for that launch.
 
 Changing this format means bumping `version` and reading every earlier version.
 

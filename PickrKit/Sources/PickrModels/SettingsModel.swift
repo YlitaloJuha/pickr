@@ -35,6 +35,7 @@ import PickrPersistence
         didSet {
             guard protectFavorites != oldValue else { return }
             persist()
+            if protectFavorites { onProtectionEnabled?() }
         }
     }
 
@@ -48,6 +49,7 @@ import PickrPersistence
 
     /// Runs after every grouping change; `AppServices` points it at `LibraryModel.regroup()`.
     @ObservationIgnored var onGroupingChange: (() -> Void)?
+    @ObservationIgnored var onProtectionEnabled: (() -> Void)?
 
     @ObservationIgnored private let repository: SettingsRepository
     @ObservationIgnored private let statsRepository: StatsRepository

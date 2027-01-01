@@ -89,7 +89,8 @@ Behind the list, each moment's photo sits softly blurred behind its card and scr
 - **iOS asks before you delete.** If you use iCloud Photos, [deletions sync across your devices](https://support.apple.com/en-us/104967). **Delete All** asks for an extra confirmation when it would delete 20 photos or more.
 - **Undo** works for **Keep All** and **Show Again**. To [recover deleted photos](#how-do-i-get-a-deleted-photo-back), use the Photos app.
 - **Hidden photos are never touched,** and Pickr. checks each photo again right before it's deleted.
-- **Your progress:** Settings counts the photos you've deleted, the space you've freed up and the moments you've done.
+- **Try Again** retries a failed review deletion only while the same moment, selection and protection setting are still active.
+- **Your progress** appears in Settings. If Pickr. can’t save your Kept list, tap **Try Again** before closing the app. Your latest changes stay in memory until the save succeeds or the app closes.
 
 ## New in 2.0
 

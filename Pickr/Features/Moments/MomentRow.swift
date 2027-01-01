@@ -26,7 +26,7 @@ struct MomentRow: View {
     let namespace: Namespace.ID
     let onOpen: (Moment) -> Void
     let onKeepAll: (Moment) -> Void
-    let onDeleteAll: (Moment) -> Void
+    let onDeleteAll: (WholeDeleteRequest) -> Void
 
     @Environment(LibraryModel.self) private var library
     @Environment(SettingsModel.self) private var settings
@@ -34,7 +34,7 @@ struct MomentRow: View {
     @Environment(\.curator) private var curator
     @Environment(\.columnLayout) private var columnLayout
 
-    @State private var bulkDelete: BulkDeleteRequest? = nil
+    @State private var bulkDelete: WholeDeleteRequest? = nil
 
     init(
         moment: Moment,
@@ -42,7 +42,7 @@ struct MomentRow: View {
         namespace: Namespace.ID,
         onOpen: @escaping (Moment) -> Void,
         onKeepAll: @escaping (Moment) -> Void,
-        onDeleteAll: @escaping (Moment) -> Void
+        onDeleteAll: @escaping (WholeDeleteRequest) -> Void
     ) {
         self.moment = moment
         self.showsSwipeTip = showsSwipeTip
@@ -137,7 +137,7 @@ struct MomentRow: View {
             titleVisibility: .visible
         ) { request in
             Button(role: .destructive) {
-                onDeleteAll(request.moment)
+                onDeleteAll(request)
             } label: {
                 Text("Delete \(request.count) Photos", comment: "Bulk-delete dialog: confirms. 1: number of photos.")
             }
@@ -194,22 +194,11 @@ struct MomentRow: View {
 
     /// Delete All: straight to the iOS dialog, or the bulk dialog first at 20 photos or more.
     private func requestDeleteAll() {
-        guard let curator, curator.canDeleteWhole(moment) else { return }
-        guard curator.needsBulkConfirmation(wholeMoment: moment) else {
-            onDeleteAll(moment)
-            return
+        guard let request = curator?.wholeDeleteRequest(for: moment), request.count > 0 else { return }
+        if request.count >= Curator.bulkConfirmationThreshold {
+            bulkDelete = request
+        } else {
+            onDeleteAll(request)
         }
-        bulkDelete = BulkDeleteRequest(
-            moment: moment,
-            count: curator.deletableIDs(wholeMoment: moment).count,
-            keepsFavorites: settings.protectFavorites && moment.photos.contains(where: \.isProtected)
-        )
     }
-}
-
-/// A pending "Delete all 47 photos in this moment?" dialog.
-private struct BulkDeleteRequest {
-    let moment: Moment
-    let count: Int
-    let keepsFavorites: Bool
 }

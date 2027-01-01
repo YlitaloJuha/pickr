@@ -44,12 +44,6 @@ struct ReviewBarState: Equatable {
     }
 }
 
-/// A pending "Delete all 47 photos in this moment?" confirmation (≥ 20 photos, §2.5 rail 3).
-struct ReviewBulkDelete: Hashable {
-    let momentID: MomentID
-    let count: Int
-}
-
 /// Review's bottom bar (§3.3 S4, ADAPTIVE S4): the ⋯ menu, the status text or the main
 /// action, and Skip. System glass; the main action is the screen's one `.glassProminent`
 /// button and has the highest visibility priority, so in a narrow window the menu overflows
@@ -57,12 +51,12 @@ struct ReviewBulkDelete: Hashable {
 struct ReviewBottomBar: ToolbarContent {
     let session: ReviewSession
     let state: ReviewBarState
-    let bulkDelete: Binding<ReviewBulkDelete?>
+    let bulkDelete: Binding<WholeDeleteRequest?>
     let onCommit: () -> Void
     let onSkip: () -> Void
     let onKeepAll: () -> Void
     let onDeleteAll: () -> Void
-    let onConfirmDeleteAll: (ReviewBulkDelete) -> Void
+    let onConfirmDeleteAll: (WholeDeleteRequest) -> Void
     /// The top of the bar's buttons in window coordinates, for One by One's filmstrip.
     let onTopChange: (CGFloat) -> Void
 
@@ -109,10 +103,10 @@ struct ReviewBottomBar: ToolbarContent {
 private struct ReviewMoreMenu: View {
     let session: ReviewSession
     let state: ReviewBarState
-    let bulkDelete: Binding<ReviewBulkDelete?>
+    let bulkDelete: Binding<WholeDeleteRequest?>
     let onKeepAll: () -> Void
     let onDeleteAll: () -> Void
-    let onConfirmDeleteAll: (ReviewBulkDelete) -> Void
+    let onConfirmDeleteAll: (WholeDeleteRequest) -> Void
 
     var body: some View {
         Menu {

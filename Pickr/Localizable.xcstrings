@@ -1190,6 +1190,14 @@
     "Looking back further can find many more moments." : {
       "comment" : "Adjust: footer under Look back when Everything is chosen."
     },
+    "Couldn’t save your Kept list. Your changes are still here." : {
+      "comment" : "A Kept write failed. Try Again retries the latest changes.",
+      "extractionState" : "manual"
+    },
+    "Couldn’t open your Kept list. Changes won’t be saved." : {
+      "comment" : "The existing Kept file cannot safely be replaced.",
+      "extractionState" : "manual"
+    },
     "Moment kept." : {
       "comment" : "Toast after Keep All moved a whole moment to the Kept tab, so it won't come back for cleanup. Shown with an Undo button.",
       "extractionState" : "manual"

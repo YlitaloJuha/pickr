@@ -75,6 +75,7 @@ private struct AppScene: View {
                 case .active:
                     guard wasInBackground, hasLaunched else { return }
                     wasInBackground = false
+                    services.kept.retryPendingSave()
                     Task { await services.library.refresh() }
                 default:
                     break
